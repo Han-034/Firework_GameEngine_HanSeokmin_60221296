@@ -1,0 +1,74 @@
+Unity(2D/3D URP 또는 Built-in 환경 호환)에서 '나만의 불꽃놀이 연출' 과제 프로젝트를 구축해줘.
+Unity 에디터에서 씬과 UI, 파티클 시스템을 즉시 조립할 수 있도록 **런타임 C# 스크립트**와 **자동 씬 구성 에디터 스크립트(`Assets/Editor/FireworksSceneBuilder.cs`)**, 그리고 Git 제출용 **`README.md`**를 모두 작성해줘.
+
+---
+
+### 1. 프로젝트 개요 및 씬 구성
+- **씬 2개 생성 및 Build Settings 자동 등록**:
+  1. `MainMenuScene` (메인화면 씬)
+  2. `FireworksScene` (불꽃놀이 연출 씬)
+- **공통 배경**:
+  - 두 씬 모두 `Assets/Textures/bg_fireworks.png` 이미지를 화면 전체(16:9 기준 Stretch/Aspect Envelope)에 꽉 차게 배경으로 배치한다.
+  - 배경 아트웍은 짙은 남색 밤하늘(`#0A1E4D`)과 푸른 도시/성 실루엣, 지붕 위에 앉아 하늘을 바라보는 소녀 실루엣으로 구성되어 있으므로, 모든 UI와 불꽃놀이 파티클은 이 색감과 조화를 이루도록 설계한다.
+
+---
+
+### 2. `MainMenuScene` UI 및 인터랙션 상세 스펙
+- **폰트 적용**:
+  - `Assets/Fonts/` 경로의 **갈무리(Galmuri) 폰트**(`TMP_FontAsset`)를 모든 UI 텍스트에 일괄 적용한다. (에디터 스크립트에서 해당 폴더의 TMP 폰트 에셋을 자동 탐색하여 연결하고, 없을 경우 기본 TMP 폰트로 폴백 처리)
+- **좌측 메인 메뉴 버튼 (세로 정렬, 화면 좌측 여백 배치)**:
+  - 버튼 목록(위에서 아래 순서):
+    1. `불꽃놀이 시작하기`
+    2. `설정`
+    3. `프롬프트 보기`
+    4. `나가기`
+  - **스타일 및 Hover 연출 (`MenuButtonEffect.cs`)**:
+    - 버튼의 `Image` 컴포넌트 배경은 완전 투명(`Alpha = 0`, 바탕색 없음)으로 설정한다.
+    - 기본 텍스트 색상은 연한 하늘색(`#B4D4FF`)으로 설정한다.
+    - 마우스를 올리면(`IPointerEnterHandler`) 버튼 텍스트가 부드럽게 위로 살짝 떠오르고(`Y + 8px`, `Lerp` 보간), 글자 주위에 은은한 **Glow 효과**(TextMeshPro 머티리얼의 `_GlowPower` / `_GlowColor` 활성화 및 빛나는 강조 색상 `#FFFFFF` 전환)가 적용된다. 마우스가 벗어나면(`IPointerExitHandler`) 원래 위치와 상태로 복귀한다.
+- **우측 사이드바 UI (반투명 딥네이비 패널 `#071436`, Alpha 0.85, 얇은 하늘색 테두리 `#4A7BD0`)**:
+  - `설정` 버튼과 `프롬프트 보기` 버튼은 각각 우측 사이드바 패널을 토글(열기/닫기)하며, 한 패널이 열리면 다른 패널은 자동으로 닫힌다.
+  - **1) `설정` 사이드바 (`SettingsPanel`)**:
+    - **배경음(BGM) 볼륨 조절 슬라이더** + 음소거 토글 + 현재 수치(%) 텍스트
+    - **효과음(SFX) 볼륨 조절 슬라이더** + 음소거 토글 + 현재 수치(%) 텍스트
+    - 변경된 볼륨 값은 `AudioManager`(싱글톤, `DontDestroyOnLoad`) 및 `PlayerPrefs`에 즉시 반영되어 `FireworksScene`으로 전환된 후에도 그대로 유지된다.
+  - **2) `프롬프트 보기` 사이드바 (`PromptViewerPanel`)**:
+    - 패널 상단에 프롬프트 제목들이 버튼/탭 형태로 가로 또는 줄바꿈 나열된다. (예: `[01] 전체 시스템 설계`, `[02] 메인 UI 및 셰이더 연출`, `[03] 불꽃놀이 파티클 & BGM 싱크` — 인스펙터에서 제목과 본문 리스트를 자유롭게 수정·추가할 수 있는 `ScriptableObject` 또는 직렬화 리스트 구조로 제작)
+    - 상단 제목을 클릭하면 하단 본문 영역에 해당 프롬프트 전문이 표시된다.
+    - 프롬프트 길이가 본문 창 높이를 초과할 경우 세로 스크롤(`ScrollRect` + `VerticalScrollbar` + `ContentSizeFitter`)이 자연스럽게 작동하도록 구성한다.
+- **씬 전환 및 종료 기능**:
+  - `불꽃놀이 시작하기`: 화면 페이드 아웃 연출 후 `FireworksScene`으로 전환한다.
+  - `나가기`: 빌드 환경에서는 `Application.Quit()`, 유니티 에디터 플레이 모드에서는 `UnityEditor.EditorApplication.isPlaying = false`를 실행한다.
+
+---
+
+### 3. `FireworksScene` 불꽃놀이 파티클 및 BGM 연출
+- **파티클 시스템 설계 (Hands on Practice의 Fireworks 씬 구조 참고)**:
+  - Unity `ParticleSystem`의 **Sub Emitters** 구조를 활용하여 실제 불꽃놀이의 물리적 단계를 구현한다.
+    1. **발사 궤적(Launch Trail)**: 화면 하단(도시/강가 뒤편 레이어)에서 상단 밤하늘 영역으로 솟아오르는 불꽃 꼬리 (`Trails` 모듈 및 상승 속도 커브 적용).
+    2. **1차 개화(Main Burst - `Death` Sub-Emitter)**: 정점 도달 시 폭발하며 방사형으로 퍼지는 입자 (`Inherit Velocity`, 중력 `Gravity Modifier`, 수명에 따른 `Size over Lifetime` 축소 및 `Color over Lifetime` 페이드 아웃).
+    3. **2차 잔광/반짝임(Secondary Sparkle/Crackle - `Death` 또는 `Birth` Sub-Emitter)**: 개화 끝자락에서 작게 반짝이며 흩어지는 잔여 스파크.
+  - 최소 3~4가지 바리에이션 프리팹을 생성한다:
+    - **국화형(Peony)**: 원형으로 균일하게 퍼지는 클래식 불꽃 (배경과 어울리는 아이스 블루 `#8BB8FF` & 화이트 골드 `#FFF2CC`)
+    - **버드나무형(Willow)**: 긴 꼬리를 남기며 아래로 우아하게 처지는 금빛 불꽃 (`#FFD166`)
+    - **링/하트 확산형(Ring Burst)**: 2D 원형 띠 형태로 퍼지는 포인트 불꽃 (`#A5F3FC`, `#F472B6`)
+    - **연발 폭죽(Multi-Crackle)**: 짧은 간격으로 다발 폭발하는 피날레용 불꽃
+  - 발사 및 폭발 타이밍에 맞춰 `AudioManager`를 통해 불꽃 발사음(휘파람/쉬익 소리)과 폭발음(피치 랜덤화 적용) SFX가 재생된다.
+- **BGM 연동 연출 시퀀서 (`FireworksDirector.cs`)**:
+  - `Assets/Audio/bgm_fireworks` 오디오 클립의 재생 시작부터 종료(`audioSource.time` / `clip.length` 진행률)까지 음악의 흐름에 맞춰 불꽃놀이 연출이 자동으로 전개된다.
+  - **구간별 연출 페이즈**:
+    - **Intro (0% ~ 20%)**: 잔잔한 도입부에 맞춰 단발성 푸른색/은빛 불꽃이 여유로운 간격으로 발사.
+    - **Build-up (20% ~ 55%)**: 리듬이 고조됨에 따라 좌우 대칭 발사 및 2연발·3연발 콤보 패턴 추가.
+    - **Climax (55% ~ 85%)**: 하이라이트 구간에서 다채로운 색상의 대형 국화형·버드나무형 불꽃이 연속으로 밤하늘을 수놓음.
+    - **Outro & Finale (85% ~ 100%)**: 마지막 피날레 일제 발사 후 여운을 남기며 서서히 잦아들고, BGM 종료 시 화면에 '다시 감상하기' 및 '메인화면으로' 버튼이 부드럽게 나타난다. (연출 중 `ESC` 키를 눌러도 메인화면으로 복귀 가능)
+
+---
+
+### 4. 폴더 구조 및 산출물 요구사항
+- `Assets/Scripts/Core/AudioManager.cs` (BGM/SFX 볼륨 관리 및 영속성)
+- `Assets/Scripts/UI/MainMenuController.cs`, `MenuButtonEffect.cs`, `PromptViewerController.cs`
+- `Assets/Scripts/Fireworks/FireworksDirector.cs`, `FireworkSoundTrigger.cs`
+- `Assets/Editor/FireworksSceneBuilder.cs` (상단 메뉴 `Tools > Build Fireworks Assignment` 클릭 시 폴더 생성, 프리팹 생성, `MainMenuScene` & `FireworksScene` 하이어라키 및 UI 자동 세팅, Build Settings 등록을 한 번에 수행)
+- `README.md` (프로젝트 실행 방법, 조작법, BGM 기반 불꽃놀이 연출 의도 정리 템플릿 포함)
+
+위 명세를 바탕으로 누락된 기능 없이 컴파일 에러가 없는 깔끔한 C# 코드와 에디터 빌더를 작성해줘.
